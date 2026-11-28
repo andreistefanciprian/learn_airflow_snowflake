@@ -1,0 +1,12 @@
+{
+  "conn_type": "snowflake",
+  "login": "AIRFLOW_SERVICE",
+  "password": "REPLACE_WITH_SNOWFLAKE_PAT",
+  "schema": "RAW",
+  "extra": {
+    "account": "YOUR_ORG-YOUR_ACCOUNT",
+    "database": "WEATHER_DB",
+    "warehouse": "AIRFLOW_WEATHER_WH",
+    "role": "AIRFLOW_WEATHER_ROLE"
+  }
+}

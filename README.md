@@ -45,83 +45,9 @@ full hourly forecast history. Each row contains the city's current temperature
 and wind speed plus the forecast minimum and maximum for that city's local
 calendar day.
 
-1. Create a Snowflake service user named `AIRFLOW_SERVICE`, or choose an
-   existing service user. Programmatic access tokens (PATs) for service users
-   must satisfy your Snowflake network and authentication policies.
-2. Open a Snowflake SQL worksheet, update `AIRFLOW_USER` if necessary, and run
-   [`snowflake/setup.sql`](snowflake/setup.sql). It creates the database,
-   schema, least-privilege role, and an auto-suspending `XSMALL` warehouse.
-   The DAG creates the table itself on its first run.
-3. Find the account identifier with:
-
-   ```sql
-   SELECT CURRENT_ORGANIZATION_NAME() || '-' || CURRENT_ACCOUNT_NAME();
-   ```
-
-   Keep the hyphen in the returned `ORG-ACCOUNT` value. Do not replace it with
-   a dot; `ORG.ACCOUNT` produces an invalid Snowflake hostname for this
-   connector configuration.
-
-4. As `SECURITYADMIN`, create a PAT for the same `AIRFLOW_SERVICE` login and
-   restrict it to the role granted by `setup.sql`:
-
-   ```sql
-   USE ROLE SECURITYADMIN;
-
-   ALTER USER AIRFLOW_SERVICE
-     ADD PROGRAMMATIC ACCESS TOKEN AIRFLOW_LOCAL
-     ROLE_RESTRICTION = 'AIRFLOW_WEATHER_ROLE'
-     DAYS_TO_EXPIRY = 15;
-   ```
-
-   Copy `token_secret` from the result immediately; Snowflake displays it only
-   once. To inspect token status later without revealing its secret, run:
-
-   ```sql
-   SHOW USER PROGRAMMATIC ACCESS TOKENS FOR USER AIRFLOW_SERVICE;
-   ```
-
-5. Run the interactive setup wizard from this directory. It asks for the
-   public account identifier and reads the PAT with hidden input, applies the
-   `snowflake-conn` Secret without putting the PAT in shell history, command
-   arguments, or local files, and restarts existing Airflow workloads so they
-   read the new value. The connection intentionally supplies the PAT through
-   Airflow's password field without setting `authenticator`; this matches
-   Snowflake's supported PAT-as-password mode and the Airflow provider's
-   connection mapping:
-
-   ```bash
-   ./scripts/configure-snowflake.sh
-   ```
-
-   For subsequent local cluster recreations, if you already exported the
-   working Secret to `snowflake-conn-secret.yaml`, restore it directly instead
-   of generating another PAT:
-
-   ```bash
-   chmod 600 snowflake-conn-secret.yaml
-   kubectl apply -f snowflake-conn-secret.yaml
-   ```
-
-   The file contains the live PAT. It is ignored by Git and must not be shared
-   or committed; Kubernetes Secret `data` is base64-encoded, not encrypted.
-
-6. Confirm the Secret exists before deploying Airflow. This command shows only
-   its name and does not expose the connection credential:
-
-   ```bash
-   kubectl -n airflow get secret snowflake-conn -o name
-   ```
-
-   Optionally decode and inspect the connection JSON without displaying its
-   password (requires `jq`):
-
-   ```bash
-   kubectl -n airflow get secret snowflake-conn \
-     -o jsonpath='{.data.connection_uri}' | \
-     base64 --decode | \
-     jq 'del(.password)'
-   ```
+See [Create the Snowflake connection Secret](docs/snowflake-secret.md) for both
+supported setup methods: the interactive wizard and a local connection JSON
+based on [the safe sample](docs/snowflake-conn.example.json).
 
 ## Deploy Airflow
 
