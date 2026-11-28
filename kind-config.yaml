@@ -1,0 +1,20 @@
+
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+
+name: data-platform
+
+nodes:
+  - role: control-plane
+  - role: worker
+    extraMounts:
+      - hostPath: ./dags              # resolved from the airflow/ directory
+        containerPath: /dags          # path inside the kind node
+      - hostPath: ./logs
+        containerPath: /logs
+  - role: worker
+    extraMounts:
+      - hostPath: ./dags
+        containerPath: /dags
+      - hostPath: ./logs
+        containerPath: /logs

@@ -1,0 +1,65 @@
+---
+# PersistentVolume — points to the local dags/ folder on the kind node.
+# kind mounts the host path automatically when extraMounts is configured
+# in kind-config.yaml (see README for the update needed).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: airflow-dags-pv
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteMany
+  hostPath:
+    path: /dags          # mounted inside kind nodes via extraMounts
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: standard
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: airflow-dags-pvc
+  namespace: airflow
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: standard
+  volumeName: airflow-dags-pv
+
+---
+# Shared task logs — all Kind workers mount the same local logs/ directory.
+# This keeps KubernetesExecutor logs available after completed task pods are
+# deleted, without requiring remote object storage.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: airflow-logs-pv
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteMany
+  hostPath:
+    path: /logs
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: standard
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: airflow-logs-pvc
+  namespace: airflow
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: standard
+  volumeName: airflow-logs-pv

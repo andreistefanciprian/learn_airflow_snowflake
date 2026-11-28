@@ -1,0 +1,114 @@
+# ============================================================
+# Apache Airflow Helm values
+# Target: kind local cluster (data-platform)
+# Executor: KubernetesExecutor — each task runs as its own pod
+# ============================================================
+
+executor: KubernetesExecutor
+
+# ------------------------------------------------------------
+# Images
+# ------------------------------------------------------------
+images:
+  airflow:
+    repository: apache/airflow
+    tag: "3.2.2"
+    pullPolicy: IfNotPresent
+
+# ------------------------------------------------------------
+# Webserver
+# ------------------------------------------------------------
+webserver:
+  replicas: 1
+  service:
+    type: ClusterIP
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+
+# ------------------------------------------------------------
+# Scheduler
+# ------------------------------------------------------------
+scheduler:
+  replicas: 1
+  startupProbe:
+    failureThreshold: 30     # 30 x 10s = 5 minutes to start
+    periodSeconds: 10
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+
+# ------------------------------------------------------------
+# DAGs — mounted from a local PVC (edit files, see changes live).
+# Airflow 3.x's default local bundle scans the configured dags_folder,
+# /opt/airflow/dags, which is where the chart mounts this PVC.
+# ------------------------------------------------------------
+dags:
+  persistence:
+    enabled: true
+    existingClaim: airflow-dags-pvc
+
+dagProcessor:
+  {}
+
+# ------------------------------------------------------------
+# Logs — shared local PVC so KubernetesExecutor task logs remain available
+# after the short-lived worker pods are deleted.
+# ------------------------------------------------------------
+logs:
+  persistence:
+    enabled: true
+    existingClaim: airflow-logs-pvc
+
+# Triggerer log persistence is independent of the global logs setting and
+# defaults to a 100Gi PVC in the chart. Ephemeral logs are enough locally.
+triggerer:
+  persistence:
+    enabled: false
+
+# ------------------------------------------------------------
+# PostgreSQL (Airflow metadata DB — bundled)
+# ------------------------------------------------------------
+postgresql:
+  enabled: true
+  primary:
+    persistence:
+      enabled: true
+      size: 2Gi
+
+# ------------------------------------------------------------
+# Redis — not needed for KubernetesExecutor
+# ------------------------------------------------------------
+redis:
+  enabled: false
+
+# ------------------------------------------------------------
+# Webserver session signing key. Create this Kubernetes Secret before deploying;
+# the README uses a random local value and never writes it to disk.
+# ------------------------------------------------------------
+webserverSecretKeySecretName: airflow-webserver-secret-key
+
+env:
+  - name: AIRFLOW__CORE__LOAD_EXAMPLES
+    value: "false"
+  # Allow trusted local administrators to run connection tests from the CLI/UI.
+  - name: AIRFLOW__CORE__TEST_CONNECTION
+    value: "Enabled"
+  - name: AIRFLOW__WEBSERVER__EXPOSE_CONFIG
+    value: "true"
+
+# Snowflake connection — value comes from the snowflake-conn secret.
+# Airflow reads any AIRFLOW_CONN_* env var and registers it as a connection.
+# URI format: snowflake://user:password@account/database/schema?warehouse=X
+secret:
+  - envName: AIRFLOW_CONN_SNOWFLAKE_DEFAULT
+    secretName: snowflake-conn
+    secretKey: connection_uri

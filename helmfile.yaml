@@ -1,0 +1,12 @@
+repositories:
+  - name: apache-airflow
+    url: https://airflow.apache.org
+
+releases:
+  - name: airflow
+    namespace: airflow
+    createNamespace: true
+    chart: apache-airflow/airflow
+    version: 1.22.0
+    values:
+      - values/airflow.yaml
