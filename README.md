@@ -54,7 +54,7 @@ kubectl -n airflow create secret generic airflow-webserver-secret-key \
   --from-literal=webserver-secret-key="$(openssl rand -hex 32)"
 ```
 
-## Snowflake setup and migration
+## Snowflake setup
 
 Run [`snowflake/setup.sql`](snowflake/setup.sql) in a worksheet with
 `SECURITYADMIN` and `SYSADMIN` access. It is idempotent and creates the three
@@ -69,25 +69,11 @@ keeps the PAT in memory:
 ./scripts/configure-snowflake.sh
 ```
 
-Because this is a local learning environment and the previous weather data is
-disposable, the recommended migration is a clean table rebuild. This prevents
-`CREATE TABLE IF NOT EXISTS` from silently retaining an older column layout:
-
-1. Run [`snowflake/drop_pipeline_tables.sql`](snowflake/drop_pipeline_tables.sql).
-2. Run [`snowflake/setup.sql`](snowflake/setup.sql) to recreate all three tables
-   and grants.
-3. Deploy the updated DAG and trigger it once.
-4. Verify raw, curated, and analytics rows.
-
-The drop script removes `LATEST_WEATHER` and any earlier versions of the three
-stage tables. It preserves the database, schemas, role, warehouse, service
-user, and PAT integration. It also tolerates a partially built setup where the
-curated or analytics schema does not exist yet.
-
-For a data-only reset when the current schemas are already correct, run
-[`snowflake/reset_pipeline.sql`](snowflake/reset_pipeline.sql). It truncates the
-three tables while preserving their definitions and all Snowflake identity and
-authentication objects. The next DAG run repopulates all stages.
+This is a disposable demo environment. To replace an older setup, run
+[`snowflake/cleanup.sql`](snowflake/cleanup.sql), followed by
+[`snowflake/setup.sql`](snowflake/setup.sql), then deploy Airflow and trigger
+the DAG. Recreate the service user or PAT only if you deliberately removed or
+revoked them; `cleanup.sql` does not drop `AIRFLOW_SERVICE`.
 
 Never commit a completed connection JSON, exported Secret, PAT, or Kubernetes
 Secret value. `.gitignore` excludes `snowflake-conn.json`, exported

@@ -1,9 +1,8 @@
 -- Run this in a Snowflake worksheet as a user with SECURITYADMIN and
 -- SYSADMIN privileges. Change AIRFLOW_USER to the Snowflake user that Airflow
 -- will authenticate as. The script deliberately does not create or store a
--- password. For a clean migration from an older table layout, run
--- drop_pipeline_tables.sql first; CREATE TABLE IF NOT EXISTS does not alter an
--- existing table whose columns differ from this definition.
+-- password. This demo assumes cleanup.sql is used before rebuilding an older
+-- or incompatible installation.
 
 SET AIRFLOW_USER = 'AIRFLOW_SERVICE';
 SET AIRFLOW_ROLE = 'AIRFLOW_WEATHER_ROLE';
