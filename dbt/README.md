@@ -47,3 +47,13 @@ dbt build --select weather_observations \
   --project-dir dbt \
   --profiles-dir dbt
 ```
+
+The analytics model depends on the curated model through `ref()`. Build both
+models in dependency order, run their tests, and compare both with the legacy
+tables using:
+
+```bash
+dbt build --select +city_weather_summary \
+  --project-dir dbt \
+  --profiles-dir dbt
+```

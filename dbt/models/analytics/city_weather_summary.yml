@@ -1,0 +1,60 @@
+version: 2
+
+models:
+  - name: city_weather_summary
+    description: >-
+      Daily weather metrics by city. During migration this model builds as
+      ANALYTICS.CITY_WEATHER_SUMMARY_DBT so it can be compared safely with the
+      table still maintained by Airflow.
+    columns:
+      - name: city
+        data_tests:
+          - not_null
+      - name: local_observation_date
+        data_tests:
+          - not_null
+      - name: timezone
+        data_tests:
+          - not_null
+      - name: observation_count
+        data_tests:
+          - not_null
+      - name: first_observed_at
+        data_tests:
+          - not_null
+      - name: last_observed_at
+        data_tests:
+          - not_null
+      - name: avg_current_temperature_c
+        data_tests:
+          - not_null
+      - name: min_current_temperature_c
+        data_tests:
+          - not_null
+      - name: max_current_temperature_c
+        data_tests:
+          - not_null
+      - name: latest_temperature_c
+        data_tests:
+          - not_null
+      - name: latest_forecast_min_c
+        data_tests:
+          - not_null
+      - name: latest_forecast_max_c
+        data_tests:
+          - not_null
+      - name: avg_wind_speed_kmh
+        data_tests:
+          - not_null
+      - name: max_wind_speed_kmh
+        data_tests:
+          - not_null
+      - name: latest_wind_direction_degrees
+        data_tests:
+          - not_null
+      - name: latest_fetched_at
+        data_tests:
+          - not_null
+      - name: updated_at
+        data_tests:
+          - not_null
