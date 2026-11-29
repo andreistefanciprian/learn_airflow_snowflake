@@ -3,9 +3,8 @@ version: 2
 models:
   - name: weather_observations
     description: >-
-      Typed and validated Open-Meteo observations. During migration this model
-      builds as CURATED.WEATHER_OBSERVATIONS_DBT so it can be compared safely
-      with the table still maintained by Airflow.
+      Typed and validated Open-Meteo observations, with the newest raw event
+      retained for each city, local timestamp, and UTC offset.
     config:
       contract:
         enforced: false

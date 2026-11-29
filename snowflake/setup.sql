@@ -92,9 +92,7 @@ GRANT USAGE ON SCHEMA WEATHER_DB.CURATED
 GRANT USAGE ON SCHEMA WEATHER_DB.ANALYTICS
     TO ROLE IDENTIFIER($AIRFLOW_ROLE);
 
--- dbt creates replacement relations while building models. During migration,
--- it uses a separate WEATHER_OBSERVATIONS_DBT table so the Airflow-maintained
--- production table remains untouched.
+-- dbt creates temporary relations while building and testing models.
 GRANT CREATE TABLE, CREATE VIEW ON SCHEMA WEATHER_DB.CURATED
     TO ROLE IDENTIFIER($AIRFLOW_ROLE);
 GRANT CREATE TABLE, CREATE VIEW ON SCHEMA WEATHER_DB.ANALYTICS

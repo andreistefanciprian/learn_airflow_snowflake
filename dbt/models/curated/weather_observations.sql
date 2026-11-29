@@ -1,8 +1,10 @@
 {{
     config(
-        materialized='table',
+        materialized='incremental',
+        incremental_strategy='merge',
+        unique_key='observation_id',
         schema='CURATED',
-        alias='WEATHER_OBSERVATIONS_DBT'
+        alias='WEATHER_OBSERVATIONS'
     )
 }}
 

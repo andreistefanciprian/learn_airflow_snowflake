@@ -1,11 +1,10 @@
-"""Load Open-Meteo data into three Snowflake stages.
+"""Load Open-Meteo data into Snowflake and build tested dbt models.
 
 Tasks:
 1. Fetch one complete API response per city.
 2. Idempotently merge the responses into RAW.WEATHER_API_EVENTS.
-3. Build typed, deduplicated CURATED.WEATHER_OBSERVATIONS with Snowflake SQL.
-4. Build daily ANALYTICS.CITY_WEATHER_SUMMARY rows with Snowflake SQL.
-5. Validate this run and the downstream table grains.
+3. Validate that this run's raw events were loaded.
+4. Build and test the curated and analytics models with dbt.
 """
 
 from __future__ import annotations
@@ -13,8 +12,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
+import subprocess
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import requests
 from airflow.providers.snowflake.hooks.snowflake import SnowflakeHook
@@ -29,16 +29,28 @@ CITIES = {
 }
 SNOWFLAKE_CONN = "snowflake_default"
 RAW_TABLE = "WEATHER_DB.RAW.WEATHER_API_EVENTS"
-SQL_DIR = Path(__file__).with_name("sql")
+DBT_PROJECT_DIR = "/opt/airflow/dbt"
+DBT_PROFILES_DIR = f"{DBT_PROJECT_DIR}/runtime"
 SOURCE = "open-meteo"
 
 
-def _run_sql_file(filename: str) -> None:
-    """Execute a checked-in Snowflake transformation as one transaction."""
-    sql = (SQL_DIR / filename).read_text(encoding="utf-8")
-    SnowflakeHook(snowflake_conn_id=SNOWFLAKE_CONN).run(
-        sql, autocommit=False, split_statements=True
-    )
+def _dbt_environment() -> dict[str, str]:
+    """Map the Airflow Snowflake connection to dbt without logging secrets."""
+    connection = SnowflakeHook(
+        snowflake_conn_id=SNOWFLAKE_CONN
+    ).get_connection(SNOWFLAKE_CONN)
+    extra = connection.extra_dejson
+    environment = os.environ.copy()
+    environment.update({
+        "DBT_SNOWFLAKE_ACCOUNT": extra["account"],
+        "DBT_SNOWFLAKE_USER": connection.login,
+        "DBT_SNOWFLAKE_PAT": connection.password,
+        "DBT_SNOWFLAKE_ROLE": extra["role"],
+        "DBT_SNOWFLAKE_DATABASE": extra["database"],
+        "DBT_SNOWFLAKE_WAREHOUSE": extra["warehouse"],
+        "DBT_SNOWFLAKE_SCHEMA": connection.schema or "RAW",
+    })
+    return environment
 
 
 @dag(
@@ -121,74 +133,39 @@ def weather_pipeline():
         return len(events)
 
     @task()
-    def build_curated_observations(_: int) -> None:
-        """Run typed extraction, validation, and stable-key deduplication."""
-        _run_sql_file("merge_curated_weather_observations.sql")
-
-    @task()
-    def build_city_daily_summaries() -> None:
-        """Refresh daily per-city metrics from curated observations."""
-        _run_sql_file("merge_city_weather_summary.sql")
-
-    @task()
-    def validate_data(expected_raw_events: int) -> None:
-        """Check this run's raw rows and the downstream logical-key grains."""
+    def validate_raw_load(expected_raw_events: int) -> int:
+        """Check that this run loaded the expected number of raw events."""
         run_id = get_current_context()["run_id"]
         hook = SnowflakeHook(snowflake_conn_id=SNOWFLAKE_CONN)
         raw_count = hook.get_first(
             f"SELECT COUNT(*) FROM {RAW_TABLE} WHERE airflow_run_id = %s",
             parameters=(run_id,),
         )[0]
-        curated_count = hook.get_first("""
-            SELECT COUNT(*) FROM WEATHER_DB.CURATED.WEATHER_OBSERVATIONS
-            WHERE airflow_run_id = %s
-        """, parameters=(run_id,))[0]
-        summarized_count = hook.get_first("""
-            SELECT COUNT(*)
-            FROM WEATHER_DB.ANALYTICS.CITY_WEATHER_SUMMARY AS summary
-            WHERE (summary.city, summary.local_observation_date) IN (
-                SELECT city, local_observation_date
-                FROM WEATHER_DB.CURATED.WEATHER_OBSERVATIONS
-                WHERE airflow_run_id = %s
-            )
-        """, parameters=(run_id,))[0]
-        duplicate_observations = hook.get_first("""
-            SELECT COUNT(*) FROM (
-                SELECT observation_id FROM WEATHER_DB.CURATED.WEATHER_OBSERVATIONS
-                GROUP BY observation_id HAVING COUNT(*) > 1)
-        """)[0]
-        duplicate_summaries = hook.get_first("""
-            SELECT COUNT(*) FROM (
-                SELECT city, local_observation_date
-                FROM WEATHER_DB.ANALYTICS.CITY_WEATHER_SUMMARY
-                GROUP BY city, local_observation_date HAVING COUNT(*) > 1)
-        """)[0]
         if raw_count != expected_raw_events:
             raise ValueError(
                 f"Expected {expected_raw_events} raw events for this run; found {raw_count}"
             )
-        if curated_count != expected_raw_events or summarized_count != expected_raw_events:
-            raise ValueError(
-                f"Expected {expected_raw_events} curated and summarized city rows; "
-                f"found {curated_count} curated and {summarized_count} summarized"
-            )
-        if duplicate_observations or duplicate_summaries:
-            raise ValueError(
-                "Logical-key validation failed: "
-                f"{duplicate_observations} duplicate observations and "
-                f"{duplicate_summaries} duplicate summaries"
-            )
-        log.info(
-            "Validated %d rows through raw, curated, and daily summary grains",
-            raw_count,
+        log.info("Validated %d raw events for this run", raw_count)
+        return raw_count
+
+    @task()
+    def build_and_test_dbt_models(_: int) -> None:
+        """Build the model graph and let dbt enforce its data tests."""
+        subprocess.run(
+            [
+                "dbt", "build",
+                "--project-dir", DBT_PROJECT_DIR,
+                "--profiles-dir", DBT_PROFILES_DIR,
+                "--select", "+city_weather_summary",
+            ],
+            check=True,
+            env=_dbt_environment(),
         )
 
-    # Airflow owns API I/O and raw loading. Snowflake SQL owns both downstream
-    # transformations; validation waits for the daily merge to succeed.
+    # Airflow owns API I/O and raw loading; dbt owns transformations and tests.
     raw_count = load_raw_events(fetch_weather_events())
-    curated = build_curated_observations(raw_count)
-    summary = build_city_daily_summaries()
-    curated >> summary >> validate_data(raw_count)
+    validated_count = validate_raw_load(raw_count)
+    build_and_test_dbt_models(validated_count)
 
 
 weather_pipeline()

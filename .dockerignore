@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+.venv/
+logs/
+dbt/profiles.yml
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+snowflake-conn.json
+snowflake-conn-secret*.yaml
+__pycache__/
+*.pyc
+.DS_Store

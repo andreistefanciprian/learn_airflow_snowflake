@@ -1,8 +1,10 @@
 {{
     config(
-        materialized='table',
+        materialized='incremental',
+        incremental_strategy='merge',
+        unique_key=['city', 'local_observation_date'],
         schema='ANALYTICS',
-        alias='CITY_WEATHER_SUMMARY_DBT'
+        alias='CITY_WEATHER_SUMMARY'
     )
 }}
 

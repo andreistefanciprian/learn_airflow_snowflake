@@ -9,12 +9,12 @@ The `weather_pipeline` DAG runs daily at 06:00 UTC:
 
 1. Fetch one complete Open-Meteo response for each city.
 2. Merge each response into Snowflake raw storage without retry duplicates.
-3. Convert the JSON into typed, validated weather observations.
-4. Aggregate observations into one daily summary per city.
-5. Validate row counts and logical-key uniqueness.
+3. Validate the raw load for the current Airflow run.
+4. Run `dbt build` to create the curated observations and daily summaries.
+5. Run dbt's source and model data-quality tests.
 
-Airflow handles the API calls and raw loading. Snowflake SQL handles the two
-transformations.
+Airflow handles orchestration, API calls, and raw loading. dbt owns the
+Snowflake transformations, dependency graph, and data-quality tests.
 
 ## Tables
 
@@ -32,6 +32,7 @@ Raw retries deduplicate by `raw_event_id`. Curated observations deduplicate by
 - kind, kubectl, helm, and helmfile
 - Docker
 - Snowflake service user and PAT
+- Python 3.11 for optional local dbt development
 
 ## Build
 
@@ -39,17 +40,25 @@ Run all shell commands from this directory.
 
 1. Run [`snowflake/setup.sql`](snowflake/setup.sql) in Snowflake. It creates the
    database, tables, role, grants, and warehouse.
-2. Create the local Kind cluster and Airflow namespace:
+2. Build the Airflow image containing dbt and this dbt project:
+
+```bash
+docker build -t bhp-airflow:3.2.2-dbt .
+```
+
+3. Create the local Kind cluster, load the image, and create the Airflow
+   namespace:
 
 ```bash
 kind create cluster --config kind-config.yaml
+kind load docker-image bhp-airflow:3.2.2-dbt --name data-platform
 kubectl create namespace airflow
 kubectl apply -f dags-pvc.yaml
 kubectl -n airflow create secret generic airflow-webserver-secret-key \
   --from-literal=webserver-secret-key="$(openssl rand -hex 32)"
 ```
 
-3. Create the PAT-backed Snowflake connection Secret:
+4. Create the PAT-backed Snowflake connection Secret:
 
 ```bash
 ./scripts/configure-snowflake.sh
@@ -59,7 +68,7 @@ kubectl -n airflow get secret snowflake-conn -o name
 See [docs/snowflake-secret.md](docs/snowflake-secret.md) for PAT setup and the
 manual alternative. Never commit credentials or exported Secrets.
 
-4. Deploy Airflow:
+5. Deploy Airflow:
 
 ```bash
 helmfile apply
@@ -68,6 +77,30 @@ kubectl -n airflow rollout status deployment/airflow-scheduler
 
 The checked-in `logs/` directory provides the shared task-log mount. It must
 exist before the Kind cluster is created.
+
+## Local dbt development
+
+Airflow runs dbt automatically in the deployed pipeline. To develop or test
+models directly from this directory:
+
+```bash
+/usr/local/bin/python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dbt.txt
+cp .env.example .env
+cp dbt/profiles.yml.example dbt/profiles.yml
+```
+
+Add the Snowflake connection values to `.env`, then run:
+
+```bash
+set -a
+source .env
+set +a
+dbt build --select +city_weather_summary \
+  --project-dir dbt \
+  --profiles-dir dbt
+```
 
 ## Run
 

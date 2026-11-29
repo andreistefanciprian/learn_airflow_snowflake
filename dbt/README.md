@@ -1,10 +1,7 @@
 # Weather dbt project
 
-This project will own transformations after Airflow loads
+This project owns transformations after Airflow loads
 `WEATHER_DB.RAW.WEATHER_API_EVENTS`.
-
-For now, it contains only the project configuration and the raw source. The
-existing Airflow DAG and transformation SQL are intentionally unchanged.
 
 ## First local setup
 
@@ -33,14 +30,9 @@ The real `.env` and `profiles.yml` files are deliberately not committed.
 `dbt debug` only checks configuration and connectivity; it does not build or
 replace Snowflake tables.
 
-## Curated migration model
+## Build the models
 
-The first model builds as `CURATED.WEATHER_OBSERVATIONS_DBT`, leaving the
-Airflow-maintained `CURATED.WEATHER_OBSERVATIONS` table unchanged. Before the
-first build, a Snowflake administrator must apply the `CREATE TABLE` and
-`CREATE VIEW` grants in `snowflake/setup.sql`.
-
-Build the model, run its data tests, and compare it with the legacy table:
+Build the curated model and run its data tests:
 
 ```bash
 dbt build --select weather_observations \
@@ -49,8 +41,7 @@ dbt build --select weather_observations \
 ```
 
 The analytics model depends on the curated model through `ref()`. Build both
-models in dependency order, run their tests, and compare both with the legacy
-tables using:
+models in dependency order and run their tests using:
 
 ```bash
 dbt build --select +city_weather_summary \

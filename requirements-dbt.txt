@@ -4,6 +4,8 @@
 # patch releases keeps every learner's environment reproducible.
 dbt-core==1.11.17
 dbt-snowflake==1.11.6
+snowflake-connector-python==4.8.0
+chardet==5.2.0
 # Newer cryptography releases do not publish a compatible wheel for this
 # project's Intel macOS development machine and would require a Rust build.
 cryptography==46.0.5

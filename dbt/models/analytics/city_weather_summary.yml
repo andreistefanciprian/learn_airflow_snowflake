@@ -3,9 +3,8 @@ version: 2
 models:
   - name: city_weather_summary
     description: >-
-      Daily weather metrics by city. During migration this model builds as
-      ANALYTICS.CITY_WEATHER_SUMMARY_DBT so it can be compared safely with the
-      table still maintained by Airflow.
+      Daily weather metrics and the latest forecast values for each city and
+      local calendar date.
     columns:
       - name: city
         data_tests:
