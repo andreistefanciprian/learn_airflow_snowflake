@@ -1,4 +1,12 @@
-"""Three-stage Open-Meteo pipeline: raw events, curated observations, summaries."""
+"""Load Open-Meteo data into three Snowflake stages.
+
+Tasks:
+1. Fetch one complete API response per city.
+2. Idempotently merge the responses into RAW.WEATHER_API_EVENTS.
+3. Build typed, deduplicated CURATED.WEATHER_OBSERVATIONS with Snowflake SQL.
+4. Build daily ANALYTICS.CITY_WEATHER_SUMMARY rows with Snowflake SQL.
+5. Validate this run and the downstream table grains.
+"""
 
 from __future__ import annotations
 

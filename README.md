@@ -1,45 +1,44 @@
 # Airflow on kind — local learning setup
 
-This mirrors the HP Astronomer/EKS shape locally. It uses
-`KubernetesExecutor`, so every task runs in its own pod.
+Local Airflow demo using Kind, KubernetesExecutor, Open-Meteo, and Snowflake.
+Each Airflow task runs in its own Kubernetes pod.
 
-## Weather data model
+## How the pipeline works
+
+The `weather_pipeline` DAG runs daily at 06:00 UTC:
+
+1. Fetch one complete Open-Meteo response for each city.
+2. Merge each response into Snowflake raw storage without retry duplicates.
+3. Convert the JSON into typed, validated weather observations.
+4. Aggregate observations into one daily summary per city.
+5. Validate row counts and logical-key uniqueness.
+
+Airflow handles the API calls and raw loading. Snowflake SQL handles the two
+transformations.
+
+## Tables
 
 | Table | Grain and logical key | Purpose |
 | --- | --- | --- |
-| `RAW.WEATHER_API_EVENTS` | One response per Airflow run, city, and source; deterministic `raw_event_id` | Complete Open-Meteo response as `VARIANT`, with ingestion metadata |
-| `CURATED.WEATHER_OBSERVATIONS` | One city/local observation time/UTC offset; deterministic `observation_id` | Validated temperatures, forecast bounds, wind, local and UTC time, and lineage |
-| `ANALYTICS.CITY_WEATHER_SUMMARY` | One city and local calendar date | Counts, observation range, temperature aggregates/latest value, latest forecast, and wind metrics |
+| `RAW.WEATHER_API_EVENTS` | Airflow run + city + source | Complete API response as `VARIANT` plus ingestion metadata |
+| `CURATED.WEATHER_OBSERVATIONS` | City + local time + UTC offset | Typed observation, forecast, wind, and lineage fields |
+| `ANALYTICS.CITY_WEATHER_SUMMARY` | City + local date | Daily observation metrics and latest forecast values |
 
-Airflow calls Open-Meteo and idempotently loads raw events. Checked-in
-Snowflake SQL performs curated extraction/deduplication and daily aggregation.
-There are no scheduled Snowflake tasks: the auto-suspending `XSMALL` warehouse
-runs only while the daily Airflow DAG is active.
-
-`RAW.LATEST_WEATHER` is retired because it discarded history and duplicated a
-simple query over curated data. The current row per city is:
-
-```sql
-SELECT *
-FROM WEATHER_DB.CURATED.WEATHER_OBSERVATIONS
-QUALIFY ROW_NUMBER() OVER (
-  PARTITION BY city ORDER BY local_observed_at DESC, fetched_at DESC
-) = 1;
-```
+Raw retries deduplicate by `raw_event_id`. Curated observations deduplicate by
+`observation_id`. The `XSMALL` warehouse auto-suspends after 60 seconds.
 
 ## Prerequisites
 
 - kind, kubectl, helm, and helmfile
 - Docker
-- a Snowflake service user and PAT
+- Snowflake service user and PAT
 
 ## Build
 
 Run all shell commands from this directory.
 
-1. In a Snowflake worksheet, run [`snowflake/setup.sql`](snowflake/setup.sql)
-   with `SECURITYADMIN` and `SYSADMIN` access. It creates the database, three
-   tables, role, grants, and auto-suspending `XSMALL` warehouse.
+1. Run [`snowflake/setup.sql`](snowflake/setup.sql) in Snowflake. It creates the
+   database, tables, role, grants, and warehouse.
 2. Create the local Kind cluster and Airflow namespace:
 
 ```bash
@@ -57,9 +56,8 @@ kubectl -n airflow create secret generic airflow-webserver-secret-key \
 kubectl -n airflow get secret snowflake-conn -o name
 ```
 
-See [docs/snowflake-secret.md](docs/snowflake-secret.md) for the PAT details and
-manual alternative. Never commit a PAT, completed connection JSON, exported
-Kubernetes Secret, or connection URI.
+See [docs/snowflake-secret.md](docs/snowflake-secret.md) for PAT setup and the
+manual alternative. Never commit credentials or exported Secrets.
 
 4. Deploy Airflow:
 
@@ -68,12 +66,12 @@ helmfile apply
 kubectl -n airflow rollout status deployment/airflow-scheduler
 ```
 
-The checked-in `logs/` directory must exist before creating the Kind cluster;
-it supplies the shared log mount used by Airflow task pods.
+The checked-in `logs/` directory provides the shared task-log mount. It must
+exist before the Kind cluster is created.
 
 ## Run
 
-Verify Airflow, trigger the pipeline, and watch the run:
+Test the connection, trigger the DAG, and watch the task pods:
 
 ```bash
 kubectl -n airflow exec deployment/airflow-scheduler -- \
@@ -102,6 +100,5 @@ helmfile destroy
 kind delete cluster --name data-platform
 ```
 
-Then run [`snowflake/cleanup.sql`](snowflake/cleanup.sql) in Snowflake to remove
-the demo database, warehouse, role, and all weather data. The service user is
-left in place because it may be shared with another learning project.
+Run [`snowflake/cleanup.sql`](snowflake/cleanup.sql) in Snowflake to remove the
+database, warehouse, role, and weather data. It keeps the service user.
