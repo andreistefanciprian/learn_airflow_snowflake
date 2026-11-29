@@ -1,0 +1,17 @@
+weather_transformations:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: "{{ env_var('DBT_SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('DBT_SNOWFLAKE_USER', 'AIRFLOW_SERVICE') }}"
+      # The existing Snowflake programmatic access token is supplied as the
+      # password. Keep its value in the environment, never in this file.
+      password: "{{ env_var('DBT_SNOWFLAKE_PAT') }}"
+      role: "{{ env_var('DBT_SNOWFLAKE_ROLE', 'AIRFLOW_WEATHER_ROLE') }}"
+      database: "{{ env_var('DBT_SNOWFLAKE_DATABASE', 'WEATHER_DB') }}"
+      warehouse: "{{ env_var('DBT_SNOWFLAKE_WAREHOUSE', 'AIRFLOW_WEATHER_WH') }}"
+      # dbt requires a default schema even though models will later be routed
+      # explicitly to CURATED and ANALYTICS.
+      schema: "{{ env_var('DBT_SNOWFLAKE_SCHEMA', 'DBT_DEV') }}"
+      threads: 2

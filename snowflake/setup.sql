@@ -92,8 +92,15 @@ GRANT USAGE ON SCHEMA WEATHER_DB.CURATED
 GRANT USAGE ON SCHEMA WEATHER_DB.ANALYTICS
     TO ROLE IDENTIFIER($AIRFLOW_ROLE);
 
--- Tables are schema-owned setup objects. Airflow needs DML only; it does not
--- create Snowflake objects or use scheduled Snowflake tasks.
+-- dbt creates replacement relations while building models. During migration,
+-- it uses a separate WEATHER_OBSERVATIONS_DBT table so the Airflow-maintained
+-- production table remains untouched.
+GRANT CREATE TABLE, CREATE VIEW ON SCHEMA WEATHER_DB.CURATED
+    TO ROLE IDENTIFIER($AIRFLOW_ROLE);
+GRANT CREATE TABLE, CREATE VIEW ON SCHEMA WEATHER_DB.ANALYTICS
+    TO ROLE IDENTIFIER($AIRFLOW_ROLE);
+
+-- Raw ingestion still uses DML only; it does not create Snowflake objects.
 GRANT SELECT, INSERT, UPDATE ON TABLE WEATHER_DB.RAW.WEATHER_API_EVENTS
     TO ROLE IDENTIFIER($AIRFLOW_ROLE);
 GRANT SELECT, INSERT, UPDATE ON TABLE WEATHER_DB.CURATED.WEATHER_OBSERVATIONS
