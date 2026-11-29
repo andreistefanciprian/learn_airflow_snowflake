@@ -10,7 +10,8 @@ snowflake-conn.json
 *.pfx
 
 # Airflow runtime state
-logs/
+logs/*
+!logs/.gitkeep
 airflow.db
 airflow.cfg
 standalone_admin_password.txt
