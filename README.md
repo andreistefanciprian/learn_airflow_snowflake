@@ -1,81 +1,118 @@
 # Airflow on kind — local learning setup
 
-Mirrors the HP Astronomer/EKS stack locally.  
-**Executor**: KubernetesExecutor — every task runs as its own pod, same as prod.
+This mirrors the HP Astronomer/EKS shape locally. It uses
+`KubernetesExecutor`, so every task runs in its own pod.
+
+## Weather data model
+
+| Table | Grain and logical key | Purpose |
+| --- | --- | --- |
+| `RAW.WEATHER_API_EVENTS` | One response per Airflow run, city, and source; deterministic `raw_event_id` | Complete Open-Meteo response as `VARIANT`, with ingestion metadata |
+| `CURATED.WEATHER_OBSERVATIONS` | One city/local observation time/UTC offset; deterministic `observation_id` | Validated temperatures, forecast bounds, wind, local and UTC time, and lineage |
+| `ANALYTICS.CITY_WEATHER_SUMMARY` | One city and local calendar date | Counts, observation range, temperature aggregates/latest value, latest forecast, and wind metrics |
+
+Airflow calls Open-Meteo and idempotently loads raw events. Checked-in
+Snowflake SQL performs curated extraction/deduplication and daily aggregation.
+There are no scheduled Snowflake tasks: the auto-suspending `XSMALL` warehouse
+runs only while the daily Airflow DAG is active.
+
+`RAW.LATEST_WEATHER` is retired because it discarded history and duplicated a
+simple query over curated data. The current row per city is:
+
+```sql
+SELECT *
+FROM WEATHER_DB.CURATED.WEATHER_OBSERVATIONS
+QUALIFY ROW_NUMBER() OVER (
+  PARTITION BY city ORDER BY local_observed_at DESC, fetched_at DESC
+) = 1;
+```
 
 ## Prerequisites
 
-- kind, kubectl, helm, helmfile installed (all confirmed ✓)
-- Docker running
+- kind, kubectl, helm, and helmfile
+- Docker
+- a Snowflake service user and PAT
 
-## First-time setup
+## First-time local cluster setup
 
-> The kind cluster needs to be recreated with the extraMounts that expose
-> the local `dags/` folder inside the worker nodes. If your cluster is
-> already running from the old config, delete and recreate it.
+Run from `airflow/`. Recreate older clusters so Kind receives the DAG and log
+mounts in `kind-config.yaml`. The checked-in empty `logs/` directory must exist
+before `kind create cluster`; creating it afterwards cannot repair an existing
+Docker bind mount.
 
 ```bash
-cd airflow/
 kind delete cluster --name data-platform
 kind create cluster --config kind-config.yaml
-
-# Verify the local DAG source is visible inside both Kind workers
 docker exec data-platform-worker ls -l /dags
 docker exec data-platform-worker2 ls -l /dags
-
-# Both workers must also see the shared task-log directory
 docker exec data-platform-worker ls -ld /logs
 docker exec data-platform-worker2 ls -ld /logs
 
-# Prepare the namespace and DAG storage before creating any Secrets
 kubectl create namespace airflow
 kubectl apply -f dags-pvc.yaml
-
-# Create a random webserver session-signing key without saving it to a file
 kubectl -n airflow create secret generic airflow-webserver-secret-key \
   --from-literal=webserver-secret-key="$(openssl rand -hex 32)"
 ```
 
-## Configure Snowflake for the weather DAG
+## Snowflake setup and migration
 
-The weather DAG writes one current row per city to
-`WEATHER_DB.RAW.LATEST_WEATHER` using the Airflow connection
-`snowflake_default`. Each run updates those four rows rather than storing a
-full hourly forecast history. Each row contains the city's current temperature
-and wind speed plus the forecast minimum and maximum for that city's local
-calendar day.
+Run [`snowflake/setup.sql`](snowflake/setup.sql) in a worksheet with
+`SECURITYADMIN` and `SYSADMIN` access. It is idempotent and creates the three
+schemas/tables, least-privilege grants, and `XSMALL` warehouse. It does not
+alter the service user or its PAT.
 
-See [Create the Snowflake connection Secret](docs/snowflake-secret.md) for both
-supported setup methods: the interactive wizard and a local connection JSON
-based on [the safe sample](docs/snowflake-conn.example.json).
-
-## Deploy Airflow
-
-Do not run `helmfile apply` until the `snowflake-conn` Secret from the previous
-section exists. The Airflow pods reference that Secret when they start.
+Create the `snowflake-conn` Kubernetes Secret using the existing PAT workflow
+in [docs/snowflake-secret.md](docs/snowflake-secret.md). The preferred wizard
+keeps the PAT in memory:
 
 ```bash
-# 1. Confirm the Snowflake Secret created above exists
-kubectl -n airflow get secret snowflake-conn -o name
-
-# 2. Review and deploy
-helmfile diff
-helmfile apply
+./scripts/configure-snowflake.sh
 ```
 
-Helmfile will pull the chart and spin up all pods. First run takes ~3 minutes.
+Because this is a local learning environment and the previous weather data is
+disposable, the recommended migration is a clean table rebuild. This prevents
+`CREATE TABLE IF NOT EXISTS` from silently retaining an older column layout:
 
-After the scheduler is ready, verify the connection before triggering the DAG:
+1. Run [`snowflake/drop_pipeline_tables.sql`](snowflake/drop_pipeline_tables.sql).
+2. Run [`snowflake/setup.sql`](snowflake/setup.sql) to recreate all three tables
+   and grants.
+3. Deploy the updated DAG and trigger it once.
+4. Verify raw, curated, and analytics rows.
+
+The drop script removes `LATEST_WEATHER` and any earlier versions of the three
+stage tables. It preserves the database, schemas, role, warehouse, service
+user, and PAT integration. It also tolerates a partially built setup where the
+curated or analytics schema does not exist yet.
+
+For a data-only reset when the current schemas are already correct, run
+[`snowflake/reset_pipeline.sql`](snowflake/reset_pipeline.sql). It truncates the
+three tables while preserving their definitions and all Snowflake identity and
+authentication objects. The next DAG run repopulates all stages.
+
+Never commit a completed connection JSON, exported Secret, PAT, or Kubernetes
+Secret value. `.gitignore` excludes `snowflake-conn.json`, exported
+`snowflake-conn-secret*.yaml`, `.env*`, private keys, and rendered manifests.
+
+## Deploy and verify
+
+Do not deploy until the Snowflake Secret exists.
 
 ```bash
+kubectl -n airflow get secret snowflake-conn -o name
+helmfile diff
+helmfile apply
+
 kubectl -n airflow rollout status deployment/airflow-scheduler
 kubectl -n airflow exec deployment/airflow-scheduler -- \
   airflow connections test snowflake_default
+kubectl -n airflow exec deployment/airflow-scheduler -- \
+  airflow dags list-import-errors
+kubectl -n airflow exec deployment/airflow-scheduler -- \
+  airflow dags trigger weather_pipeline
 ```
 
-If you update the Secret without using the wizard, restart the pods that
-consume it. Secret-backed environment variables do not change inside an
-already-running pod:
+If the Secret changes, restart its consumers because environment variables in
+running pods do not update:
 
 ```bash
 kubectl -n airflow rollout restart deployment/airflow-scheduler
@@ -84,46 +121,24 @@ kubectl -n airflow rollout restart deployment/airflow-dag-processor
 kubectl -n airflow rollout restart statefulset/airflow-triggerer
 ```
 
-## Watch pods come up
+Watch pods and open the UI:
 
 ```bash
 kubectl get pods -n airflow -w
-```
-
-You want to see:
-- `airflow-api-server-*`  Running
-- `airflow-scheduler-*`   Running
-- `airflow-postgresql-*`  Running
-
-## Open the UI
-
-```bash
 kubectl port-forward svc/airflow-api-server 8080:8080 -n airflow
 ```
 
-Then open http://localhost:8080  
-Default login: **admin / admin**
-
-The Airflow image must contain `apache-airflow-providers-snowflake`; otherwise
-the DAG import will fail at `SnowflakeHook`. For anything beyond local learning,
-build a custom Airflow image with that provider installed instead of installing
-packages when a pod starts.
-
-## Add a DAG
-
-Drop a `.py` file into `airflow/dags/`.  
-The scheduler polls every 30 seconds — the DAG appears in the UI automatically.
+Open http://localhost:8080 (local default: `admin` / `admin`). The Airflow image
+must contain `apache-airflow-providers-snowflake`; use a custom image outside
+this local learning environment rather than installing packages at pod start.
 
 ## Teardown
 
 ```bash
-helmfile destroy           # remove Airflow
+helmfile destroy
 kind delete cluster --name data-platform
 ```
 
-To also remove the dedicated Snowflake database, warehouse, and role, open a
-Snowflake worksheet as a user with `SYSADMIN` and `SECURITYADMIN` privileges
-and run [`snowflake/cleanup.sql`](snowflake/cleanup.sql). The cleanup is
-destructive: it permanently drops `WEATHER_DB` and all data it contains. It
-does not drop the `AIRFLOW_SERVICE` user because that user may have existed
-before this project.
+To permanently remove the dedicated Snowflake database, warehouse, role, and
+all pipeline data, run [`snowflake/cleanup.sql`](snowflake/cleanup.sql). It does
+not drop `AIRFLOW_SERVICE`, which may predate this project.

@@ -1,6 +1,7 @@
 -- Remove the Snowflake resources created by setup.sql.
 --
--- WARNING: This permanently drops WEATHER_DB and all data it contains.
+-- WARNING: This permanently drops all raw, curated, and analytics weather
+-- data by dropping WEATHER_DB.
 -- Run this only when WEATHER_DB, AIRFLOW_WEATHER_WH, and AIRFLOW_WEATHER_ROLE
 -- are dedicated to this local learning setup.
 --

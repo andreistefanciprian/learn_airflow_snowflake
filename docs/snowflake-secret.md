@@ -15,8 +15,8 @@ Snowflake network and authentication policies.
 
 Open a Snowflake SQL worksheet, update `AIRFLOW_USER` if necessary, and run
 [`../snowflake/setup.sql`](../snowflake/setup.sql). It creates the database,
-schema, least-privilege role, and an auto-suspending `XSMALL` warehouse. The
-DAG creates its table on the first successful run.
+raw/curated/analytics schemas and tables, least-privilege role, and an
+auto-suspending `XSMALL` warehouse. The DAG performs DML only.
 
 Find the account identifier:
 
