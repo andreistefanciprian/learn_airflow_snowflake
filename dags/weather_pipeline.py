@@ -16,6 +16,7 @@ import os
 import subprocess
 from datetime import datetime, timedelta, timezone
 
+import pendulum
 import requests
 from airflow.providers.snowflake.hooks.snowflake import SnowflakeHook
 from airflow.sdk import dag, get_current_context, task
@@ -55,8 +56,8 @@ def _dbt_environment() -> dict[str, str]:
 
 @dag(
     dag_id="weather_pipeline",
-    schedule="0 6 * * *",
-    start_date=datetime(2024, 1, 1),
+    schedule="1 * * * *",
+    start_date=pendulum.datetime(2024, 1, 1, tz="Australia/Adelaide"),
     catchup=False,
     max_active_runs=1,
     default_args={"owner": "platform-engineering", "retries": 2,
