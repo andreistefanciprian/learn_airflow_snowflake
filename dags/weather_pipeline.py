@@ -130,6 +130,7 @@ def weather_pipeline():
         raw_event_id = hashlib.sha256(
             f"{run_id}|{city}|{SOURCE}".encode("utf-8")
         ).hexdigest()
+        # Metadata only: payloads and credentials do not belong in logs.
         log.info("Fetched weather event for %s at %s", city, fetched_at)
         return {
             "raw_event_id": raw_event_id, "city": city,
