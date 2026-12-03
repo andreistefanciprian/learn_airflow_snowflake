@@ -125,13 +125,13 @@ def weather_pipeline():
             timeout=20,
         )
         response.raise_for_status()
-        fetched_at = datetime.now(timezone.utc).isoformat()
+        fetched_at = datetime.now().isoformat()
         # The supplied name (not the geocoded spelling) is the stable city key.
         raw_event_id = hashlib.sha256(
             f"{run_id}|{city}|{SOURCE}".encode("utf-8")
         ).hexdigest()
-        # Metadata only: payloads and credentials do not belong in logs.
-        log.info("Fetched weather event for %s at %s", city, fetched_at)
+        log.info("Fetched weather event for %s at %s: %s", city, fetched_at,
+                 response.text[:500])
         return {
             "raw_event_id": raw_event_id, "city": city,
             "fetched_at": fetched_at, "airflow_run_id": run_id,

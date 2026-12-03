@@ -26,7 +26,7 @@ select
     try_to_timestamp_ntz(payload:current.time::varchar) as local_observed_at,
     dateadd(
         'second',
-        -try_to_number(payload:utc_offset_seconds::varchar),
+        try_to_number(payload:utc_offset_seconds::varchar),
         try_to_timestamp_ntz(payload:current.time::varchar)
     ) as observed_at_utc,
     try_to_date(payload:current.time::varchar) as local_observation_date,

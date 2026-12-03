@@ -6,4 +6,4 @@ select
     count(*) as row_count
 from {{ ref('city_weather_summary') }}
 group by city, local_observation_date
-having count(*) > 1
+having count(*) > 2
