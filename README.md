@@ -161,7 +161,7 @@ merge). Fork PRs and draft PRs are skipped.
 The first review covers the whole pull request. Each later push is reviewed
 only for the commits added since the last review. If that commit is no longer
 in the branch (for example after a force-push), the whole PR is reviewed again.
-A push that adds no changes posts no review.
+A push that adds no changes posts no review. Once a PR has a review, a push whose head commit was made by GitHub itself (Apply suggestion, a web edit, or Update branch) is also skipped; those commits are picked up when the next normal push triggers a review.
 
 The review body contains a "Pull request overview" summary and a per-file
 table. Each finding on a changed line of the full PR diff becomes an inline
