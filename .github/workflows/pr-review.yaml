@@ -48,6 +48,13 @@ jobs:
           last=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" --jq '.[]
             | select(.user.login == "github-actions[bot]") | .body
             | capture("kiro-reviewed-sha: (?<sha>[0-9a-f]{40})") | .sha' | tail -n1)
+          # Apply suggestion and other edits in the GitHub web UI are committed
+          # by GitHub itself. Once a PR has a review, do not review those again.
+          if [ -n "$last" ] \
+              && [ "$(git log -1 --format=%ce "$HEAD_SHA")" = "noreply@github.com" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -n "$last" ] && [ "$last" != "$HEAD_SHA" ] \
               && git merge-base --is-ancestor "$last" "$HEAD_SHA" 2>/dev/null; then
             git diff --no-color "$last" "$HEAD_SHA" > pr.diff.full
