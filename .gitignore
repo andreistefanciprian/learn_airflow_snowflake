@@ -38,6 +38,5 @@ venv/
 *.rendered.yaml
 
 # PR review working files
-review.md
+review.json
 pr.diff
-body.md
