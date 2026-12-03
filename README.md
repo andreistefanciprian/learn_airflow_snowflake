@@ -5,13 +5,20 @@ Each Airflow task runs in its own Kubernetes pod.
 
 ## How the pipeline works
 
-The `weather_pipeline` DAG runs daily at 06:00 UTC:
+The `weather_pipeline` DAG runs hourly, at minute 1:
 
-1. Fetch one complete Open-Meteo response for each city.
-2. Merge each response into Snowflake raw storage without retry duplicates.
-3. Validate the raw load for the current Airflow run.
-4. Run `dbt build` to create the curated observations and daily summaries.
-5. Run dbt's source and model data-quality tests.
+1. Read the city names from the `cities` DAG param.
+2. Dynamic task mapping starts one `fetch_weather_event` task per city. Each
+   task looks up the city's coordinates and timezone with the Open-Meteo
+   geocoding API, then fetches one complete forecast response.
+3. Merge each response into Snowflake raw storage without retry duplicates.
+4. Validate the raw load for the current Airflow run.
+5. Run `dbt build` to create the curated observations and daily summaries.
+6. Run dbt's source and model data-quality tests.
+
+The `cities` param defaults to Adelaide, Saarbrücken, Pașcani, and Lisbon.
+The geocoder lookup takes the top result, so an ambiguous name such as
+"Springfield" can resolve to the wrong city.
 
 Airflow handles orchestration, API calls, and raw loading. dbt owns the
 Snowflake transformations, dependency graph, and data-quality tests.
@@ -123,6 +130,14 @@ kubectl port-forward svc/airflow-api-server 8080:8080 -n airflow
 ```
 
 Open http://localhost:8080 and sign in with `admin` / `admin`.
+
+To fetch other cities, pass the `cities` param. The Graph view then shows one
+mapped `fetch_weather_event` instance per city:
+
+```bash
+kubectl -n airflow exec deployment/airflow-scheduler -- \
+  airflow dags trigger weather_pipeline --conf '{"cities": ["Tokyo", "Lima"]}'
+```
 
 ## Tear down
 
