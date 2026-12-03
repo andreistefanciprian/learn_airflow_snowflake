@@ -154,11 +154,17 @@ database, warehouse, role, and weather data. It keeps the service user.
 ## Automated PR review
 
 On every push to a same-repo, non-draft pull request, a GitHub Actions job
-runs the Kiro `pr-reviewer` agent against the PR diff and posts the findings
-as a single comment. Later pushes update that comment in place. Fork PRs and
-draft PRs are skipped.
+checks out the PR head, runs the Kiro `pr-reviewer` agent against the diff,
+and posts the findings as one GitHub pull request review (event `COMMENT`,
+never blocks a merge). Fork PRs and draft PRs are skipped.
 
-The agent can read any file in the workspace and writes only `review.md`. It
+The review body contains a "Pull request overview" summary and a per-file
+table. Each finding on a changed line becomes an inline comment; some include
+an Apply suggestion block. Findings that point outside the diff appear in the
+summary instead. Every push creates a new review, so inline comments from an
+earlier push become outdated when their lines change.
+
+The agent can read any file in the workspace and writes only `review.json`. It
 has no shell access.
 
 One-time setup:
