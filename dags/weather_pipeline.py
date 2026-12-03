@@ -130,8 +130,7 @@ def weather_pipeline():
         raw_event_id = hashlib.sha256(
             f"{run_id}|{city}|{SOURCE}".encode("utf-8")
         ).hexdigest()
-        log.info("Fetched weather event for %s at %s: %s", city, fetched_at,
-                 response.text[:500])
+        log.info("Fetched weather event for %s at %s", city, fetched_at)
         return {
             "raw_event_id": raw_event_id, "city": city,
             "fetched_at": fetched_at, "airflow_run_id": run_id,
