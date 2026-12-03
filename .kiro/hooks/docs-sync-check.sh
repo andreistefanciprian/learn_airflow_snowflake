@@ -11,10 +11,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 PATHS=(
-  'dags/*.py' 'dbt/models' 'dbt/macros' 'dbt/tests' 'dbt/dbt_project.yml'
-  'snowflake/*.sql' 'scripts' 'values' 'helmfile.yaml' 'kind-config.yaml'
-  'dags-pvc.yaml' 'logs-pv.yaml' 'Dockerfile' 'requirements-dbt.txt'
-  '.env.example'
+  'kind-airflow' 'kind-astro-airflow'
+  ':(exclude)*.md' ':(exclude)*/docs/*' ':(exclude)*/logs/*'
 )
 STATE_FILE="$(git rev-parse --git-dir)/docs-sync-state"
 
@@ -38,8 +36,8 @@ printf '%s\n' "$fingerprint" > "$STATE_FILE"
 {
   echo "Files that affect the documented setup changed:"
   echo "$changed" | sed 's/^/  /'
-  echo "Run the docs-sync agent once with invoke_sub_agent to update README.md,"
-  echo "dbt/README.md and docs/*.md. Docs read as a first-run tutorial for the"
+  echo "Run the docs-sync agent once with invoke_sub_agent to update the READMEs"
+  echo "and docs/*.md of the affected folder. Docs read as a first-run tutorial for the"
   echo "current setup only: no migration, upgrade, backfill or 'previously/now'"
   echo "wording. If invoke_sub_agent fails, tell the user in one line, then follow"
   echo ".kiro/agents/docs-sync.json yourself. If no documented command, name,"

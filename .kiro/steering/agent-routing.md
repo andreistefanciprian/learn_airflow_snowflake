@@ -8,9 +8,16 @@ falls in an agent's area, hand it to that agent instead of doing it directly.
 
 | Work | Agent | Files |
 | --- | --- | --- |
-| Cluster, Helm, image, PV/PVC, build and teardown commands | `k8s-deployment` | `kind-config.yaml`, `helmfile.yaml`, `values/`, `*-pvc.yaml`, `logs-pv.yaml`, `Dockerfile`, `.dockerignore` |
-| DAGs, dbt, Snowflake SQL, Snowflake connection script | `data-pipeline` | `dags/`, `dbt/`, `snowflake/`, `scripts/configure-snowflake.sh`, `docs/snowflake-conn.example.json`, `requirements-dbt.txt` |
-| Documentation | `docs-sync` | `README.md`, `dbt/README.md`, `docs/*.md` |
+| Cluster, Helm, image, PV/PVC, build and teardown commands | `k8s-deployment` | In `kind-airflow/`: `kind-config.yaml`, `helmfile.yaml`, `values/`, `*-pvc.yaml`, `logs-pv.yaml`, `Dockerfile`, `.dockerignore`. In `kind-astro-airflow/`: `kind-config.yaml`, `helmfile.yaml`, `values/`, `manifests/`, `scripts/`, `astro-project/Dockerfile`, `astro-project/.dockerignore`, `astro-project/packages.txt` |
+| DAGs, dbt, Snowflake SQL, Snowflake connection script | `data-pipeline` | In `kind-airflow/`: `dags/`, `dbt/`, `snowflake/`, `scripts/configure-snowflake.sh`, `docs/snowflake-conn.example.json`, `requirements-dbt.txt`. In `kind-astro-airflow/astro-project/`: `dags/`, `include/`, `requirements*.txt` |
+| Documentation | `docs-sync` | `README.md`, `kind-airflow/README.md`, `kind-airflow/dbt/README.md`, `kind-airflow/docs/*.md`, `kind-astro-airflow/README.md`, `kind-astro-airflow/docs/*.md` |
+
+## Layout
+
+`kind-airflow/` (plain Airflow on kind) is the source of truth for the DAG and
+dbt project. `kind-astro-airflow/` (Astro Private Cloud on kind) runs a
+byte-identical copy of `weather_pipeline.py` and a mirrored copy of the dbt
+project. A pipeline change goes to `data-pipeline` once, and it updates both.
 
 ## Rules
 
@@ -26,7 +33,8 @@ falls in an agent's area, hand it to that agent instead of doing it directly.
   `requirements-dbt.txt` and `k8s-deployment` for the image rebuild steps.
 - `docs-sync` is the only agent that edits Markdown docs. The other agents
   end their report with what the docs must cover.
-- After any change to infra, DAGs, dbt, Snowflake SQL, or scripts, run
+- After any change to infra, DAGs, dbt, Snowflake SQL, or scripts in either
+  folder, run
   `docs-sync` once at the end. Skip it only when no documented command, name,
   path, schedule, table, or step changed. The `Stop` hook in
   `.kiro/hooks/docs-sync-on-change.json` reminds you when relevant files

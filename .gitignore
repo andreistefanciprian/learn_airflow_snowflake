@@ -2,11 +2,11 @@
 .env
 .env.*
 !.env.example
-dbt/profiles.yml
-dbt/.user.yml
-dbt/target/
-dbt/logs/
-dbt/dbt_packages/
+**/dbt/profiles.yml
+**/dbt/.user.yml
+**/dbt/target/
+**/dbt/logs/
+**/dbt/dbt_packages/
 snowflake-conn-secret*.yaml
 snowflake-conn.json
 *.pem
@@ -15,8 +15,8 @@ snowflake-conn.json
 *.pfx
 
 # Airflow runtime state
-logs/*
-!logs/.gitkeep
+**/logs/*
+!**/logs/.gitkeep
 airflow.db
 airflow.cfg
 standalone_admin_password.txt

@@ -53,7 +53,7 @@ Create the `airflow` namespace and obtain the following values:
 - a Snowflake PAT for that user
 - database, schema, warehouse, and role names
 
-Run all commands below from the repository root. Kubernetes Secret values are
+Run all commands below from `kind-airflow/`. Kubernetes Secret values are
 base64-encoded, not encrypted. Do not commit exported Secret manifests or a
 completed connection JSON file.
 

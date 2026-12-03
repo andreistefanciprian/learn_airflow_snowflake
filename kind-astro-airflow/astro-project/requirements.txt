@@ -1,0 +1,3 @@
+# Astro Runtime pins the Airflow provider versions it ships, so this stays
+# unpinned and only names the provider the weather DAG imports.
+apache-airflow-providers-snowflake

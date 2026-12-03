@@ -1,7 +1,6 @@
 ---
 # PersistentVolume — points to the local dags/ folder on the kind node.
-# kind mounts the host path automatically when extraMounts is configured
-# in kind-config.yaml (see README for the update needed).
+# kind mounts the host path through extraMounts in kind-config.yaml.
 apiVersion: v1
 kind: PersistentVolume
 metadata:

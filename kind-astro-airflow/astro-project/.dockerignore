@@ -1,0 +1,15 @@
+.git
+**/__pycache__
+**/*.pyc
+.env
+.env.*
+!.env.example
+.venv
+**/logs
+**/target
+**/dbt_packages
+# A developer's local dbt profile may hold credentials. The env-var based
+# profile that the DAG uses is the one exception.
+**/profiles.yml
+!include/dbt/runtime/profiles.yml
+.DS_Store

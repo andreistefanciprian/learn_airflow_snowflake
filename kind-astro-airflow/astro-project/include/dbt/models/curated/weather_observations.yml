@@ -1,0 +1,69 @@
+version: 2
+
+models:
+  - name: weather_observations
+    description: >-
+      Typed and validated Open-Meteo observations, with the newest raw event
+      retained for each city, local timestamp, and UTC offset.
+    config:
+      contract:
+        enforced: false
+    columns:
+      - name: observation_id
+        description: Stable key for a city, local timestamp, and UTC offset.
+        data_tests:
+          - not_null
+          - unique
+      - name: city
+        data_tests:
+          - not_null
+      - name: local_observed_at
+        data_tests:
+          - not_null
+      - name: observed_at_utc
+        data_tests:
+          - not_null
+      - name: local_observation_date
+        data_tests:
+          - not_null
+      - name: timezone
+        data_tests:
+          - not_null
+      - name: utc_offset_seconds
+        data_tests:
+          - not_null
+      - name: current_temperature_c
+        data_tests:
+          - not_null
+      - name: forecast_min_temperature_c
+        data_tests:
+          - not_null
+      - name: forecast_max_temperature_c
+        data_tests:
+          - not_null
+      - name: wind_speed_kmh
+        data_tests:
+          - not_null
+      - name: wind_direction_degrees
+        data_tests:
+          - not_null
+      - name: raw_event_id
+        description: Raw event selected as the newest version of this observation.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('raw', 'weather_api_events')
+                field: raw_event_id
+      - name: fetched_at
+        data_tests:
+          - not_null
+      - name: airflow_run_id
+        data_tests:
+          - not_null
+      - name: source
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['open-meteo']

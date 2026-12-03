@@ -1,0 +1,11 @@
+# Keep dbt separate from the Airflow runtime until the orchestration step.
+# 1.10.6+ includes the Snowflake incremental-model compatibility fix needed
+# for Snowflake's September 2026 default column-size change. Pinning compatible
+# patch releases keeps every learner's environment reproducible.
+dbt-core==1.11.17
+dbt-snowflake==1.11.6
+snowflake-connector-python==4.8.0
+chardet==5.2.0
+# Newer cryptography releases do not publish a compatible wheel for this
+# project's Intel macOS development machine and would require a Rust build.
+cryptography==46.0.5

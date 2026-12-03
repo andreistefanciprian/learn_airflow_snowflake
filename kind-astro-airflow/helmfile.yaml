@@ -1,0 +1,17 @@
+repositories:
+  - name: astronomer
+    url: https://helm.astronomer.io
+
+releases:
+  - name: astronomer
+    namespace: astronomer
+    createNamespace: true
+    # Never apply this release to any cluster other than the kind one.
+    kubeContext: kind-astro-platform
+    chart: astronomer/astronomer
+    version: 2.1.3
+    # First install pulls many images and runs Helm hook Jobs (NATS stream
+    # setup, Houston database migration). The default 5 minutes is too short.
+    timeout: 1200
+    values:
+      - values/astronomer.yaml

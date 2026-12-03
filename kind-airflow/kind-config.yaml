@@ -8,7 +8,7 @@ nodes:
   - role: control-plane
   - role: worker
     extraMounts:
-      - hostPath: ./dags              # resolved from the airflow/ directory
+      - hostPath: ./dags              # relative to the current directory: run kind from kind-airflow/
         containerPath: /dags          # path inside the kind node
       - hostPath: ./logs
         containerPath: /logs

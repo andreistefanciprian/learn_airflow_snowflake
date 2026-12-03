@@ -5,7 +5,7 @@ This project owns transformations after Airflow loads
 
 ## First local setup
 
-Run these commands from the `airflow/` directory:
+Run these commands from `kind-airflow/`:
 
 ```bash
 /usr/local/bin/python3.11 -m venv .venv

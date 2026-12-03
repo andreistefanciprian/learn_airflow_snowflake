@@ -10,6 +10,14 @@ examples and a short local feedback loop. Keep infrastructure and application
 design only as complex as the demonstrated concept requires; add production
 hardening only when the user explicitly requests it.
 
+## Layout
+
+The repository holds two independent setups that run the same weather
+pipeline: `kind-airflow/` (plain Airflow on kind) and `kind-astro-airflow/`
+(Astro Private Cloud on kind). Each folder has its own README and its own
+build and teardown path. Shared agent and editor configuration stays in the
+repository root. Treat each folder as one current-state architecture.
+
 ## Quick lifecycle
 
 Every finished change must preserve a straightforward build, run, and destroy

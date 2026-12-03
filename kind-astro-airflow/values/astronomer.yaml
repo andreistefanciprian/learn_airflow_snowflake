@@ -1,0 +1,135 @@
+# ============================================================
+# Astro Private Cloud (APC) 2.1.3 Helm values
+# Target: kind cluster "astro-platform" (1 control-plane + 1 worker)
+# Mode: unified (control plane and data plane in one cluster)
+# Sized for a Docker Desktop VM of about 11-12 GiB. Not for production.
+# ============================================================
+
+global:
+  plane:
+    mode: unified
+
+  # Wildcard DNS: every name under localtest.me resolves to 127.0.0.1, so no
+  # /etc/hosts edits are needed on the host. The platform serves app., houston.,
+  # registry. and deployments. under this one base domain.
+  baseDomain: localtest.me
+
+  # TLS secret (type kubernetes.io/tls) built from certs/tls.pem and certs/tls.key
+  # before helmfile apply. The certificate covers localtest.me and *.localtest.me.
+  tlsSecret: astronomer-tls
+
+  # Secrets (key cert.pem) with the CA that signed the certificate above, so
+  # platform pods and Airflow Deployment pods trust the platform's HTTPS URLs.
+  privateCaCerts:
+    - private-root-ca
+
+  # The chart expects an external Postgres. For a local test, run the bundled
+  # one. It also creates the "astronomer-bootstrap" Secret that Houston reads.
+  postgresql:
+    enabled: true
+
+  # One NATS server instead of three (see also nats.cluster below).
+  nats:
+    replicas: 1
+
+  # No PodDisruptionBudgets: with one replica they only block node drains.
+  podDisruptionBudgets:
+    enabled: false
+
+  # The Vector log DaemonSet is enabled by default and, being a
+  # global.*.enabled condition, overrides tags.logging. Turn it off explicitly.
+  daemonsetLogging:
+    enabled: false
+
+# Monitoring and logging stacks are the largest memory users, so they are off.
+# Monitoring off: no Prometheus, Grafana, Alertmanager, kube-state-metrics, so
+#   no metrics views in the Astro UI.
+# Logging off: no Elasticsearch, no Vector, so no task logs in the Astro UI.
+#   Read task logs with kubectl logs on the Airflow pods instead.
+tags:
+  platform: true
+  monitoring: false
+  logging: false
+
+astronomer:
+  astroUI:
+    replicas: 1
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 512Mi }
+
+  houston:
+    replicas: 1
+    worker:
+      replicas: 1
+    # The same resources apply to the API, the worker, the cron jobs and the
+    # migration Jobs, so keep the request small.
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { cpu: "1", memory: 1Gi }
+    # Skip the post-install Job that upgrades existing Deployments (none exist).
+    upgradeDeployments:
+      enabled: false
+    config:
+      # Sign-up with email and password. The first user to sign in becomes
+      # System Admin. No SMTP server exists, so email and email confirmation
+      # are off (documented in "Disable outbound email" and "Manage platform users").
+      publicSignups:
+        enabled: true
+      emailConfirmation:
+        enabled: false
+      email:
+        enabled: false
+      auth:
+        local:
+          enabled: true
+        github:
+          enabled: false
+        openidConnect:
+          google:
+            enabled: false
+      # Houston queries Prometheus and Elasticsearch by default. Neither runs.
+      prometheus:
+        enabled: false
+      elasticsearch:
+        enabled: false
+      deployments:
+        # Allow Astro Runtime 3.x (Airflow 3) Deployments.
+        runtimeManagement:
+          airflowV3:
+            enabled: true
+
+  commander:
+    replicas: 1
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { cpu: "1", memory: 1Gi }
+
+  registry:
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 512Mi }
+    persistence:
+      size: 10Gi
+
+nginx:
+  replicas: 1
+  replicasDefaultBackend: 1
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+  defaultBackend:
+    resources:
+      requests: { cpu: 20m, memory: 32Mi }
+      limits: { cpu: 100m, memory: 64Mi }
+  # kind has no LoadBalancer, so a LoadBalancer Service would stay <pending>.
+  # NodePort 30080/30443 are the targets of the extraPortMappings in kind-config.yaml.
+  serviceType: NodePort
+  httpNodePort: 30080
+  httpsNodePort: 30443
+
+nats:
+  # Standalone NATS (no cluster block). The Service is then not headless, but
+  # Houston still reaches astronomer-nats-0.astronomer-nats.astronomer.svc.
+  cluster:
+    enabled: false

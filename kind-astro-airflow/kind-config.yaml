@@ -1,0 +1,38 @@
+# Local kind cluster for Astro Private Cloud (APC) 2.1.3.
+# Run `kind create cluster` from kind-astro-airflow/ after generating certs/ca.pem.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+
+name: astro-platform
+
+nodes:
+  # Kubernetes 1.34.3 is the version the 2.1.3 chart lists as tested (chart
+  # metadata.yaml) and is inside the 1.31-1.35 range the 2.1 docs support.
+  - role: control-plane
+    image: kindest/node:v1.34.3@sha256:08497ee19eace7b4b5348db5c6a1591d7752b164530a36f855cb0f2bdcbadd48
+
+  # The control-plane node keeps its NoSchedule taint, so every platform and
+  # Airflow pod runs on this worker. It is also the node that pulls Airflow
+  # images from the platform registry, so it must trust the local CA.
+  - role: worker
+    image: kindest/node:v1.34.3@sha256:08497ee19eace7b4b5348db5c6a1591d7752b164530a36f855cb0f2bdcbadd48
+    extraMounts:
+      # Any PEM file in /etc/ssl/certs is added to the trust roots of Go
+      # programs on the node, including containerd, which pulls the images.
+      # hostPath is relative to the current directory: run kind from kind-astro-airflow/.
+      - hostPath: ./certs/ca.pem
+        containerPath: /etc/ssl/certs/astro-local-ca.pem
+        readOnly: true
+    extraPortMappings:
+      # The platform builds URLs without a port (https://houston.localtest.me/v1,
+      # the registry token realm), so the browser and the Astro CLI must reach
+      # the bundled nginx on the standard ports 80 and 443. Docker publishes
+      # them on loopback and forwards to the NodePorts set in values/astronomer.yaml.
+      - containerPort: 30080
+        hostPort: 80
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      - containerPort: 30443
+        hostPort: 443
+        listenAddress: "127.0.0.1"
+        protocol: TCP
