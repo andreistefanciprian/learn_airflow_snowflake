@@ -1,11 +1,16 @@
 """Post review.json as one pull request review with inline comments.
 
-Reads review.json (written by the pr-reviewer agent) and pr.diff, keeps the
-inline comments whose lines are part of the diff, and posts everything as a
-single review. GitHub rejects a whole review when one inline comment points
-outside the diff, so such findings go into the review summary instead.
+Reads review.json (written by the pr-reviewer agent) and pr-full.diff (the
+whole pull request), keeps the inline comments whose lines are part of that
+diff, and posts everything as a single review. GitHub rejects a whole review
+when one inline comment points outside the pull request diff, so such findings
+go into the review summary instead.
 
-Environment: GH_TOKEN, REPO, PR, SHA. Run with --dry-run to print the payload.
+The review body carries a hidden marker with the reviewed commit. The workflow
+reads it on the next push to review only the commits added since then.
+
+Environment: GH_TOKEN, REPO, PR, SHA, and REVIEW_BASE when only the commits
+since an earlier review were reviewed. Run with --dry-run to print the payload.
 """
 from __future__ import annotations
 
@@ -64,7 +69,7 @@ def inline_body(finding: dict) -> str:
 
 
 def build_payload(review: dict, shown: dict[str, set[int]], sha: str,
-                  inline: bool = True) -> dict:
+                  base: str = "", inline: bool = True) -> dict:
     comments, loose = [], []
     for finding in review.get("findings", []):
         path = finding["path"]
@@ -80,7 +85,10 @@ def build_payload(review: dict, shown: dict[str, set[int]], sha: str,
         else:
             loose.append(finding)
 
-    parts = ["## Pull request overview", "", str(review["overview"]).strip()]
+    parts = ["## Pull request overview", ""]
+    if base:
+        parts += [f"Reviewed the changes since commit `{base[:7]}`.", ""]
+    parts.append(str(review["overview"]).strip())
     files = review.get("files", [])
     if files:
         parts += ["", "| File | Description |", "| --- | --- |"]
@@ -93,7 +101,8 @@ def build_payload(review: dict, shown: dict[str, set[int]], sha: str,
             parts.append(f"- {where} {inline_body(finding)}")
     if not comments and not loose:
         parts += ["", "No issues found."]
-    parts += ["", f"<sub>Reviewed commit {sha[:7]}</sub>"]
+    parts += ["", f"<sub>Reviewed commit {sha[:7]}</sub>",
+              f"<!-- kiro-reviewed-sha: {sha} -->"]
     return {"commit_id": sha, "event": "COMMENT",
             "body": "\n".join(parts), "comments": comments}
 
@@ -107,13 +116,14 @@ def post(payload: dict, repo: str, pr: str) -> subprocess.CompletedProcess:
 
 def main() -> int:
     dry_run = "--dry-run" in sys.argv
-    sha = os.environ.get("SHA", "0000000")
+    sha = os.environ.get("SHA", "0" * 40)
+    base = os.environ.get("REVIEW_BASE", "")
     try:
         with open("review.json", encoding="utf-8") as handle:
             review = json.load(handle)
-        with open("pr.diff", encoding="utf-8") as handle:
+        with open("pr-full.diff", encoding="utf-8") as handle:
             shown = diff_lines(handle.read())
-        payload = build_payload(review, shown, sha)
+        payload = build_payload(review, shown, sha, base)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"review.json is missing or malformed: {error!r}", file=sys.stderr)
         return 1
@@ -127,7 +137,7 @@ def main() -> int:
     if result.returncode != 0 and payload["comments"]:
         print(f"Inline review rejected, retrying as summary only:\n{result.stderr}",
               file=sys.stderr)
-        result = post(build_payload(review, shown, sha, inline=False), repo, pr)
+        result = post(build_payload(review, shown, sha, base, inline=False), repo, pr)
     if result.returncode != 0:
         print(result.stderr, file=sys.stderr)
         return 1

@@ -40,3 +40,4 @@ venv/
 # PR review working files
 review.json
 pr.diff
+pr-full.diff
