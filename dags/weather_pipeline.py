@@ -58,6 +58,7 @@ def _dbt_environment() -> dict[str, str]:
         "DBT_SNOWFLAKE_WAREHOUSE": extra["warehouse"],
         "DBT_SNOWFLAKE_SCHEMA": connection.schema or "RAW",
     })
+    log.info("Running dbt with environment %s", environment)
     return environment
 
 
@@ -128,7 +129,7 @@ def weather_pipeline():
         fetched_at = datetime.now(timezone.utc).isoformat()
         # The supplied name (not the geocoded spelling) is the stable city key.
         raw_event_id = hashlib.sha256(
-            f"{run_id}|{city}|{SOURCE}".encode("utf-8")
+            f"{run_id}|{city}|{SOURCE}|{fetched_at}".encode("utf-8")
         ).hexdigest()
         # Metadata only: payloads and credentials do not belong in logs.
         log.info("Fetched weather event for %s at %s", city, fetched_at)

@@ -66,5 +66,5 @@ qualify row_number() over (
         city,
         payload:current.time::varchar,
         payload:utc_offset_seconds::varchar
-    order by fetched_at desc, raw_event_id desc
+    order by fetched_at asc, raw_event_id asc
 ) = 1
