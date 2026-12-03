@@ -2,14 +2,14 @@
   "version": "v1",
   "hooks": [
     {
-      "name": "Sync docs after infra, DAG, dbt or Snowflake changes",
-      "trigger": "PostFileSave",
-      "description": "After a save to infra, DAG, dbt, Snowflake or script files, update the docs for a first-run tutorial.",
-      "matcher": "/(dags/[^/]+\\.py|dbt/(models|macros|tests)/.+|dbt/dbt_project\\.yml|snowflake/[^/]+\\.sql|scripts/[^/]+|values/[^/]+|helmfile\\.yaml|kind-config\\.yaml|dags-pvc\\.yaml|logs-pv\\.yaml|Dockerfile|requirements-dbt\\.txt|\\.env\\.example)$",
+      "name": "Sync docs once after infra, DAG, dbt or Snowflake changes",
+      "trigger": "Stop",
+      "description": "When the agent finishes a turn, ask for one docs-sync run if files that affect the documented setup changed since the last sync.",
       "action": {
-        "type": "agent",
-        "prompt": "A file that affects the documented setup (infra, DAG, dbt, Snowflake or script) was just saved. When you finish the current code change, run the docs-sync agent (.kiro/agents/docs-sync.json) to update README.md, dbt/README.md and docs/*.md. If you cannot invoke it as a sub-agent, follow its prompt yourself. Docs must read as a first-run tutorial for the current setup only: no migration, upgrade, backfill or 'previously/now' wording, because the whole setup is torn down and rebuilt rather than upgraded. Do this once after the last related edit, not after every save. If no documented command, name, path, schedule, table or step changed, make no doc edit and say so in one line."
-      }
+        "type": "command",
+        "command": "bash .kiro/hooks/docs-sync-check.sh"
+      },
+      "timeout": 30
     }
   ]
 }
