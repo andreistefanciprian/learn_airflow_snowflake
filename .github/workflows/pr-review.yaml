@@ -1,7 +1,7 @@
 name: PR review
 
-# Runs on every push to a pull request. Kiro reads the diff, writes review.md,
-# and the job posts it as one comment that later pushes update in place.
+# Runs on every push to a pull request. Kiro reads the diff and writes
+# review.json, and the job posts it as one review with inline comments.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -25,6 +25,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # Review the PR head so line numbers match the diff GitHub shows.
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           # The agent can read the workspace, so keep the git token out of it.
           persist-credentials: false
@@ -37,8 +39,9 @@ jobs:
       - name: Write the PR diff
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          git diff --no-color "$BASE_SHA" HEAD > pr.diff.full
+          git diff --no-color "$BASE_SHA...$HEAD_SHA" > pr.diff.full
           head -c 200000 pr.diff.full > pr.diff
           if [ "$(wc -c < pr.diff.full)" -gt 200000 ]; then
             printf '\n[diff truncated at 200000 bytes]\n' >> pr.diff
@@ -50,27 +53,13 @@ jobs:
           KIRO_API_KEY: ${{ secrets.KIRO_API_KEY }}
         run: |
           kiro-cli chat --v3 --no-interactive --agent pr-reviewer \
-            "Review the pull request in pr.diff and write the findings to review.md."
-          test -s review.md
+            "Review the pull request in pr.diff and write the findings to review.json."
+          test -s review.json
 
-      - name: Post the review comment
+      - name: Post the review
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          marker='<!-- kiro-pr-review -->'
-          {
-            echo "$marker"
-            head -c 60000 review.md
-            printf '\n\n<sub>Commit %s</sub>\n' "${SHA:0:7}"
-          } > body.md
-          id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
-            --jq ".[] | select(.body | startswith(\"$marker\")) | .id")
-          id=${id%%$'\n'*}
-          if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@body.md > /dev/null
-          else
-            gh pr comment "$PR" --repo "$REPO" --body-file body.md
-          fi
+        run: python3 .github/scripts/post_review.py
