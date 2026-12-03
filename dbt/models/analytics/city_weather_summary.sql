@@ -28,7 +28,7 @@ select
         as latest_forecast_max_c,
     avg(wind_speed_kmh) as avg_wind_speed_kmh,
     max(wind_speed_kmh) as max_wind_speed_kmh,
-    max_by(wind_direction_degrees, observed_at_utc)
+    max_by(wind_direction_degrees, local_observed_at)
         as latest_wind_direction_degrees,
     max(fetched_at) as latest_fetched_at,
     current_timestamp() as updated_at
