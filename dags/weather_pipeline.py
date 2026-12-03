@@ -125,7 +125,7 @@ def weather_pipeline():
             timeout=20,
         )
         response.raise_for_status()
-        fetched_at = datetime.now().isoformat()
+        fetched_at = datetime.now(timezone.utc).isoformat()
         # The supplied name (not the geocoded spelling) is the stable city key.
         raw_event_id = hashlib.sha256(
             f"{run_id}|{city}|{SOURCE}".encode("utf-8")
