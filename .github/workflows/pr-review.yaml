@@ -1,7 +1,8 @@
 name: PR review
 
 # Runs on every push to a pull request. Kiro reads the diff and writes
-# review.json, and the job posts it as one review with inline comments.
+# review.json, and the job posts it as one review with inline comments. A push
+# to a reviewed PR is reviewed only for the commits added since the last review.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -31,32 +32,52 @@ jobs:
           # The agent can read the workspace, so keep the git token out of it.
           persist-credentials: false
 
-      - name: Install Kiro CLI
-        run: |
-          curl -fsSL https://cli.kiro.dev/install | bash
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Write the PR diff
+      - name: Write the diffs
+        id: diff
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          git diff --no-color "$BASE_SHA...$HEAD_SHA" > pr.diff.full
+          # pr-full.diff is the whole PR. Its lines decide where comments can go.
+          git diff --no-color "$BASE_SHA...$HEAD_SHA" > pr-full.diff
+          # pr.diff is what Kiro reviews: the commits added since the last
+          # review when that commit is still in this branch, else the whole PR.
+          last=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" --jq '.[]
+            | select(.user.login == "github-actions[bot]") | .body
+            | capture("kiro-reviewed-sha: (?<sha>[0-9a-f]{40})") | .sha' | tail -n1)
+          if [ -n "$last" ] && [ "$last" != "$HEAD_SHA" ] \
+              && git merge-base --is-ancestor "$last" "$HEAD_SHA" 2>/dev/null; then
+            git diff --no-color "$last" "$HEAD_SHA" > pr.diff.full
+            echo "REVIEW_BASE=$last" >> "$GITHUB_ENV"
+          else
+            cp pr-full.diff pr.diff.full
+          fi
           head -c 200000 pr.diff.full > pr.diff
           if [ "$(wc -c < pr.diff.full)" -gt 200000 ]; then
             printf '\n[diff truncated at 200000 bytes]\n' >> pr.diff
           fi
+          if [ ! -s pr.diff.full ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
           rm pr.diff.full
+      - name: Install Kiro CLI
+        if: steps.diff.outputs.skip != 'true'
+        run: |
+          curl -fsSL https://cli.kiro.dev/install | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Review with Kiro
+        if: steps.diff.outputs.skip != 'true'
         env:
           KIRO_API_KEY: ${{ secrets.KIRO_API_KEY }}
         run: |
           kiro-cli chat --v3 --no-interactive --agent pr-reviewer \
-            "Review the pull request in pr.diff and write the findings to review.json."
+            "Review the changes in pr.diff and write the findings to review.json."
           test -s review.json
 
       - name: Post the review
+        if: steps.diff.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
