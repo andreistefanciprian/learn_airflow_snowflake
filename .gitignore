@@ -37,3 +37,7 @@ venv/
 *.generated.yaml
 *.rendered.yaml
 
+# PR review working files
+review.md
+pr.diff
+body.md

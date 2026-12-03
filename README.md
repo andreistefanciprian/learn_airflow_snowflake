@@ -150,3 +150,20 @@ kind delete cluster --name data-platform
 
 Run [`snowflake/cleanup.sql`](snowflake/cleanup.sql) in Snowflake to remove the
 database, warehouse, role, and weather data. It keeps the service user.
+
+## Automated PR review
+
+On every push to a same-repo, non-draft pull request, a GitHub Actions job
+runs the Kiro `pr-reviewer` agent against the PR diff and posts the findings
+as a single comment. Later pushes update that comment in place. Fork PRs and
+draft PRs are skipped.
+
+The agent can read any file in the workspace and writes only `review.md`. It
+has no shell access.
+
+One-time setup:
+
+1. Create a Kiro API key at [app.kiro.dev](https://app.kiro.dev) (API Keys
+   section). A Pro, Pro+, Pro Max, or Power plan is required.
+2. Add the key as a repository secret named `KIRO_API_KEY` under
+   Settings > Secrets and variables > Actions.
