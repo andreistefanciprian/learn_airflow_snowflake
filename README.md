@@ -50,7 +50,7 @@ Run all shell commands from this directory.
 2. Build the Airflow image containing dbt and this dbt project:
 
 ```bash
-docker build -t bhp-airflow:3.2.2-dbt .
+docker build -t airflow-dbt:3.2.2-dbt .
 ```
 
 3. Create the local Kind cluster, load the image, and create the Airflow
@@ -58,7 +58,7 @@ docker build -t bhp-airflow:3.2.2-dbt .
 
 ```bash
 kind create cluster --config kind-config.yaml
-kind load docker-image bhp-airflow:3.2.2-dbt --name data-platform
+kind load docker-image airflow-dbt:3.2.2-dbt --name data-platform
 kubectl create namespace airflow
 kubectl apply -f dags-pvc.yaml
 kubectl -n airflow create secret generic airflow-webserver-secret-key \

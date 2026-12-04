@@ -11,7 +11,7 @@ executor: KubernetesExecutor
 # ------------------------------------------------------------
 images:
   airflow:
-    repository: bhp-airflow
+    repository: airflow-dbt
     tag: "3.2.2-dbt"
     pullPolicy: IfNotPresent
 
