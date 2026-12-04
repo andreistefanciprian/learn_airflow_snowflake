@@ -64,7 +64,9 @@ def inline_body(finding: dict) -> str:
     body = f"**{severity}:** {str(finding['body']).strip()}"
     suggestion = finding.get("suggestion")
     if isinstance(suggestion, str):
-        body += f"\n\n```suggestion\n{suggestion.rstrip(chr(10))}\n```"
+        # An empty suggestion block deletes the commented lines.
+        code = suggestion.rstrip("\n")
+        body += "\n\n```suggestion\n" + (code + "\n" if code else "") + "```"
     return body
 
 
