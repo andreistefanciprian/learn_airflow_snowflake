@@ -13,6 +13,7 @@ models:
         description: Stable key for a city, local timestamp, and UTC offset.
         data_tests:
           - not_null
+          - unique
       - name: city
         data_tests:
           - not_null
